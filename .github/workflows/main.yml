@@ -1,0 +1,45 @@
+name: TightVNC-Cloudflare
+
+on: 
+  workflow_dispatch:
+
+jobs:
+  secure-vnc:
+    runs-on: windows-latest
+
+    steps:
+    - name: Install and Configure TightVNC via Chocolatey
+      run: |
+        Write-Host "Устанавливаем TightVNC и сразу задаем пароль '123'..."
+        # Устанавливаем tightvnc и передаем аргументы для жесткой установки пароля "123"
+        choco install tightvnc -y --no-progress --install-arguments="SET_USEPASSWORD=1 VALUE_PASSWORD=123 SET_USECONTROL_PASSWORD=1 VALUE_CONTROL_PASSWORD=123"
+
+    - name: Ensure VNC Service is Running
+      run: |
+        Write-Host "Проверяем и принудительно пинаем службу TightVNC..."
+        # На всякий случай перезапускаем созданную службу, чтобы применился пароль
+        Restart-Service -Name "tvnserver" -ErrorAction SilentlyContinue
+        Start-Sleep -Seconds 3
+
+    - name: Start Cloudflare Tunnel
+      shell: cmd
+      run: |
+        echo =======================================================
+        echo СКАЧИВАЕМ И ЗАПУСКАЕМ CLOUDFLARED...
+        echo =======================================================
+        powershell -Command "Invoke-WebRequest -Uri 'https://github.com/cloudflare/cloudflared/releases/download/2026.5.0/cloudflared-windows-amd64.exe' -OutFile 'cl.exe'"
+        
+        # Пробрасываем стандартный порт TightVNC (5900) внутрь Cloudflare
+        start /b cl.exe tunnel --url tcp://localhost:5900
+        
+        ping -n 10 127.0.0.1 > nul
+        echo =======================================================
+
+    - name: Keep Alive
+      run: |
+        $TargetTime = (Get-Date).AddHours(6)
+        while ((Get-Date) -lt $TargetTime) {
+            Start-Sleep -Seconds 60
+            Write-Host "TightVNC сервер стабильно работает..."
+        }
+        
